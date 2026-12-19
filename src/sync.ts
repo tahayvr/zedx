@@ -19,6 +19,7 @@ import {
     isPlainObject,
     mergeJson,
     parseJsonc,
+    validateRepoUrl,
     type FileTransform,
     type MergeConflict,
     type PathSetting,
@@ -409,6 +410,37 @@ export async function reconcileAutoInstallExtensions(
 
 function gitErrorMessage(err: unknown): string {
     return (err instanceof Error ? err.message : String(err)).trim();
+}
+
+// How long to wait for the remote before giving up. SSH can be slow on a
+// first connection (host key, key agent), so this is generous.
+const REPO_VERIFY_TIMEOUT_MS = 30_000;
+
+// Check a repo URL answers `git ls-remote` before it is saved. Exits with
+// git's own error when it does not, so an SSH key or host problem is visible.
+export async function verifyRepoReachable(repoUrl: string): Promise<void> {
+    const spinner = p.spinner();
+    spinner.start('Verifying repo is reachable...');
+
+    let timer: NodeJS.Timeout | undefined;
+    try {
+        await Promise.race([
+            simpleGit().listRemote(['--heads', repoUrl]),
+            new Promise<never>((_, reject) => {
+                timer = setTimeout(
+                    () => reject(new Error('Timed out waiting for the remote.')),
+                    REPO_VERIFY_TIMEOUT_MS,
+                );
+            }),
+        ]);
+        spinner.stop('Repo verified.');
+    } catch (err) {
+        spinner.stop(color.red('Could not reach repo. Check the URL and your credentials.'));
+        p.log.error(color.dim(gitErrorMessage(err)));
+        process.exit(1);
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 // Clone the sync branch into `dir`. Returns false when the remote has no such
@@ -842,12 +874,7 @@ export async function syncInit(): Promise<void> {
         const repo = await p.text({
             message: 'Git repo URL (SSH or HTTPS)',
             placeholder: 'https://github.com/you/zed-config.git',
-            validate: v => {
-                if (!v?.trim()) return 'Repo URL is required';
-                if (!v.startsWith('https://') && !v.startsWith('git@')) {
-                    return 'Must be a valid HTTPS or SSH git URL';
-                }
-            },
+            validate: validateRepoUrl,
         });
 
         if (p.isCancel(repo)) {
@@ -866,22 +893,7 @@ export async function syncInit(): Promise<void> {
             process.exit(0);
         }
 
-        const spinner = p.spinner();
-        spinner.start('Verifying repo is reachable...');
-
-        try {
-            const git = simpleGit();
-            await Promise.race([
-                git.listRemote(['--heads', repo as string]),
-                new Promise<never>((_, reject) =>
-                    setTimeout(() => reject(new Error('timeout')), 8000),
-                ),
-            ]);
-            spinner.stop('Repo verified.');
-        } catch {
-            spinner.stop(color.red('Could not reach repo. Check the URL and your credentials.'));
-            process.exit(1);
-        }
+        await verifyRepoReachable((repo as string).trim());
 
         repoUrl = (repo as string).trim();
         branchName = ((branch as string) || 'main').trim();

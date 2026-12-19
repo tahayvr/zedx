@@ -12,6 +12,7 @@ import {
     parseJsonc,
     listKeyPaths,
     parseKeyPath,
+    validateRepoUrl,
 } from './sync-merge.js';
 
 describe('parseJsonc', () => {
@@ -307,5 +308,47 @@ describe('diffLines', () => {
 
     it('reports no changes for identical input', () => {
         expect(diffLines('a\nb', 'a\nb')?.every(line => line.type === 'same')).toBe(true);
+    });
+});
+
+describe('validateRepoUrl', () => {
+    it('accepts HTTPS URLs', () => {
+        expect(validateRepoUrl('https://github.com/you/zed-config.git')).toBeUndefined();
+    });
+
+    it('accepts scp-like SSH URLs', () => {
+        expect(validateRepoUrl('git@github.com:you/zed-config.git')).toBeUndefined();
+        expect(validateRepoUrl('org-123@github.com:you/zed-config.git')).toBeUndefined();
+    });
+
+    it('accepts ssh:// URLs', () => {
+        expect(validateRepoUrl('ssh://git@github.com/you/zed-config.git')).toBeUndefined();
+        expect(validateRepoUrl('ssh://git@example.com:2222/you/zed-config.git')).toBeUndefined();
+    });
+
+    it('accepts an SSH config host alias', () => {
+        expect(validateRepoUrl('github-work:you/zed-config.git')).toBeUndefined();
+    });
+
+    it('ignores surrounding whitespace', () => {
+        expect(validateRepoUrl('  git@github.com:you/zed-config.git\n')).toBeUndefined();
+    });
+
+    it('rejects empty input', () => {
+        expect(validateRepoUrl('')).toBe('Repo URL is required');
+        expect(validateRepoUrl('   ')).toBe('Repo URL is required');
+        expect(validateRepoUrl(undefined)).toBe('Repo URL is required');
+    });
+
+    it('rejects things that are not git URLs', () => {
+        for (const bad of [
+            'you/zed-config',
+            'github.com/you/zed-config',
+            'ftp://host/repo.git',
+            'git@github.com',
+            'https://',
+        ]) {
+            expect(validateRepoUrl(bad)).toBe('Must be a valid HTTPS or SSH git URL');
+        }
     });
 });

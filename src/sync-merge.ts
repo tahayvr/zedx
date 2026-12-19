@@ -8,6 +8,23 @@ type JsonObject = Record<string, unknown>;
 // a terminal preview.
 const MAX_DIFF_CELLS = 4_000_000;
 
+// Git remote URLs with a scheme: HTTPS (or HTTP) and the ssh:// form.
+const REPO_URL_SCHEME = /^(?:https?|ssh):\/\/\S+$/;
+// The scp-like SSH form, `[user@]host:path`. The user is optional so an SSH
+// config host alias (`github-work:you/zed-config.git`) passes too.
+const REPO_URL_SCP = /^(?:[\w.-]+@)?[\w.-]{2,}:(?!\/\/)\S+$/;
+
+// Validate a sync repo URL typed at a prompt. Returns the error to show, or
+// undefined when it looks like an HTTPS or SSH git URL.
+export function validateRepoUrl(value: string | undefined): string | undefined {
+    const url = value?.trim();
+    if (!url) return 'Repo URL is required';
+    if (!REPO_URL_SCHEME.test(url) && !REPO_URL_SCP.test(url)) {
+        return 'Must be a valid HTTPS or SSH git URL';
+    }
+    return undefined;
+}
+
 // Detect indentation from a JSONC source so edits match the surrounding file.
 // Falls back to two-space indent (Zed's default for settings.json).
 export function detectIndent(src: string): FormattingOptions {

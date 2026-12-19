@@ -5,10 +5,16 @@ import path from 'path';
 import * as p from '@clack/prompts';
 import fs from 'fs-extra';
 import color from 'picocolors';
-import simpleGit from 'simple-git';
 
-import { getAtPath, isPlainObject, listKeyPaths, parseJsonc, parseKeyPath } from './sync-merge.js';
-import { SYNC_FILE_GROUPS, keymapRepoFile } from './sync.js';
+import {
+    getAtPath,
+    isPlainObject,
+    listKeyPaths,
+    parseJsonc,
+    parseKeyPath,
+    validateRepoUrl,
+} from './sync-merge.js';
+import { SYNC_FILE_GROUPS, keymapRepoFile, verifyRepoReachable } from './sync.js';
 import type { SyncConfig, ConflictStrategy } from './types/index.js';
 import { resolveZedPaths } from './zed-paths.js';
 
@@ -105,12 +111,7 @@ export async function configRepo(): Promise<void> {
         message: 'Git repo URL (SSH or HTTPS)',
         placeholder: 'https://github.com/you/zed-config.git',
         initialValue: existing?.syncRepo ?? '',
-        validate: v => {
-            if (!v?.trim()) return 'Repo URL is required';
-            if (!v.startsWith('https://') && !v.startsWith('git@')) {
-                return 'Must be a valid HTTPS or SSH git URL';
-            }
-        },
+        validate: validateRepoUrl,
     });
 
     if (p.isCancel(repo)) {
@@ -130,20 +131,7 @@ export async function configRepo(): Promise<void> {
         process.exit(0);
     }
 
-    const spinner = p.spinner();
-    spinner.start('Verifying repo is reachable...');
-
-    try {
-        const git = simpleGit();
-        await Promise.race([
-            git.listRemote(['--heads', repo as string]),
-            new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000)),
-        ]);
-        spinner.stop('Repo verified.');
-    } catch {
-        spinner.stop(color.red('Could not reach repo. Check the URL and your credentials.'));
-        process.exit(1);
-    }
+    await verifyRepoReachable((repo as string).trim());
 
     const updated: PersistedConfig = {
         ...existing,
