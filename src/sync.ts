@@ -225,6 +225,13 @@ export const SYNC_FILE_GROUPS: Array<{ value: string; label: string; hint: strin
     { value: 'themes', label: 'Local themes', hint: 'themes/*.json' },
 ];
 
+// The file selection to save from a prompt answer. Choosing every group is
+// stored as "no selection", so groups added in a later version sync too.
+export function persistedFileSelection(selected: string[]): string[] | undefined {
+    const all = SYNC_FILE_GROUPS.every(g => selected.includes(g.value));
+    return all ? undefined : selected;
+}
+
 // Entry-key prefix of each directory-backed group, mapped to its group key.
 const DIR_GROUP_KEYS: Record<string, string> = {
     'snippet:': 'snippets',
@@ -899,17 +906,33 @@ export async function syncInit(): Promise<void> {
         branchName = ((branch as string) || 'main').trim();
     }
 
+    const selected = await p.multiselect({
+        message: 'Which files should zedx sync?',
+        options: SYNC_FILE_GROUPS,
+        initialValues: SYNC_FILE_GROUPS.map(g => g.value),
+        required: true,
+    });
+
+    if (p.isCancel(selected)) {
+        p.cancel('Cancelled.');
+        process.exit(0);
+    }
+
+    const files = persistedFileSelection(selected as string[]);
+
     const config: PersistedConfig = {
         syncRepo: repoUrl,
         branch: branchName,
         conflictStrategy: 'ask',
+        ...(files ? { files } : {}),
     };
 
     await writeSyncConfig(config);
 
     p.outro(
         `${color.green('✓')} Sync config saved to ${color.cyan(ZEDX_CONFIG_PATH)}\n\n` +
-            `  Run ${color.cyan('zedx sync')} to sync your Zed config.`,
+            `  Run ${color.cyan('zedx sync')} to sync your Zed config.\n` +
+            `  ${color.dim('Change the synced files any time with')} ${color.cyan('zedx config files')}${color.dim('.')}`,
     );
 }
 

@@ -10,6 +10,8 @@ import {
     decideFileSync,
     detectIndent,
     filterSyncFiles,
+    persistedFileSelection,
+    SYNC_FILE_GROUPS,
     keymapRepoFile,
     reconcileAutoInstallExtensions,
     resolveConflictStrategy,
@@ -516,5 +518,16 @@ describe('filterSyncFiles', () => {
 
     it('returns an empty list when the selection matches nothing', () => {
         expect(filterSyncFiles(files, ['nonexistent'])).toEqual([]);
+    });
+});
+
+describe('persistedFileSelection', () => {
+    it('stores nothing when every group is selected', () => {
+        expect(persistedFileSelection(SYNC_FILE_GROUPS.map(g => g.value))).toBeUndefined();
+    });
+
+    it('stores the selection when a group is left out', () => {
+        const withoutAgents = SYNC_FILE_GROUPS.map(g => g.value).filter(v => v !== 'agents');
+        expect(persistedFileSelection(withoutAgents)).toEqual(withoutAgents);
     });
 });
