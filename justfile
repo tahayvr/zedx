@@ -2,6 +2,10 @@ alias b := build
 alias v := version
 alias c := check
 
+# Run in dev mode
+dev:
+	pnpm dev
+
 # Create a tarball of the package (without publishing)
 pack:
     pnpm pack
